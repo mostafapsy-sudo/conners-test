@@ -74,7 +74,7 @@
         }
         .questions-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr));
             gap: 15px;
             margin-top: 15px;
         }
@@ -130,25 +130,16 @@
             justify-content: center;
             gap: 20px;
         }
-        .password-field {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: white;
-            padding: 5px 15px;
-            border-radius: 50px;
-            border: 1px solid #ced4da;
-        }
-        .password-field label {
-            font-weight: bold;
-            color: #2c3e50;
-        }
-        .password-field input {
-            border: none;
-            padding: 10px 5px;
+        .info-field select {
+            width: 100%;
+            padding: 12px;
             font-size: 16px;
-            width: 150px;
-            outline: none;
+            border: 1px solid #ced4da;
+            border-radius: 10px;
+            background: white;
+        }
+        .question-item.missing {
+            outline: 3px solid #e74c3c;
         }
         .btn-download {
             background: #27ae60;
@@ -206,6 +197,14 @@
                 <input type="date" id="childDob">
             </div>
             <div class="info-field">
+                <label>🚻 النوع</label>
+                <select id="childGender">
+                    <option value="">-- اختر --</option>
+                    <option value="ذكر">ذكر</option>
+                    <option value="أنثى">أنثى</option>
+                </select>
+            </div>
+            <div class="info-field">
                 <label>📚 السنة الدراسية</label>
                 <input type="text" id="childGrade" placeholder="مثال: الصف الأول الابتدائي">
             </div>
@@ -223,16 +222,12 @@
         <h2>🗂️ قائمة المشكلات السلوكية</h2>
         <div id="questionsContainer" class="questions-grid"></div>
 
-        <!-- قسم التحميل بكلمة مرور -->
+        <!-- قسم التحميل -->
         <div class="download-section">
-            <div class="password-field">
-                <label for="password">🔐 كلمة المرور:</label>
-                <input type="password" id="password" placeholder="أدخل 123321">
-            </div>
             <button class="btn-download" id="downloadBtn">⬇️ تحميل ملف Excel</button>
             <span id="downloadMessage" class="error-msg"></span>
         </div>
-        <footer>تأكد من إدخال جميع الإجابات (الافتراضي = لا مطلقاً 1)</footer>
+        <footer>يجب الإجابة عن جميع البنود قبل تحميل الملف</footer>
     </div>
 
     <script>
@@ -418,7 +413,7 @@
                         radio.type = 'radio';
                         radio.name = `q${questionId}`;
                         radio.value = i;
-                        if (i === 1) radio.checked = true; // افتراضي = لا مطلقاً
+                        radio.addEventListener('change', () => questionDiv.classList.remove('missing'));
                         optionLabel.appendChild(radio);
                         optionLabel.appendChild(document.createTextNode(labels[i-1]));
                         optionsDiv.appendChild(optionLabel);
@@ -438,39 +433,46 @@
             const answers = [];
             for (let i = 1; i <= 93; i++) {
                 const radios = document.getElementsByName(`q${i}`);
-                let selectedValue = 1; // افتراضي
+                let selectedValue = null; // لم تتم الإجابة
                 for (let radio of radios) {
                     if (radio.checked) {
                         selectedValue = radio.value;
                         break;
                     }
                 }
-                answers.push(parseInt(selectedValue));
+                answers.push(selectedValue === null ? null : parseInt(selectedValue));
             }
             return answers;
         }
 
-        // دالة التحقق من كلمة المرور وإنشاء الملف
+        // دالة التحقق من اكتمال البيانات وإنشاء الملف
         document.getElementById('downloadBtn').addEventListener('click', function() {
-            const password = document.getElementById('password').value;
             const messageSpan = document.getElementById('downloadMessage');
 
-            // التحقق من كلمة المرور
-            if (password !== '123321') {
-                messageSpan.textContent = '❌ كلمة المرور غير صحيحة';
-                return;
-            }
             messageSpan.textContent = '';
 
             // جمع بيانات الطفل
-            const childName = document.getElementById('childName').value || 'غير مدخل';
-            const childDob = document.getElementById('childDob').value || 'غير مدخل';
+            const childName = document.getElementById('childName').value.trim();
+            const childDob = document.getElementById('childDob').value;
+            const childGender = document.getElementById('childGender').value;
+            if (!childName || !childDob || !childGender) {
+                messageSpan.textContent = '⚠️ من فضلك أدخل اسم الطفل وتاريخ ميلاده ونوعه';
+                document.querySelector('.child-info').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
             const childGrade = document.getElementById('childGrade').value || 'غير مدخل';
             const childSchool = document.getElementById('childSchool').value || 'غير مدخل';
             const caregiver = document.getElementById('caregiverName').value || 'غير مدخل';
 
             // جمع الإجابات
             const answers = getAnswers();
+            const missing = answers.map((a, i) => a === null ? i + 1 : null).filter(Boolean);
+            missing.forEach(n => document.querySelector(`[data-qid="${n}"]`).classList.add('missing'));
+            if (missing.length) {
+                messageSpan.textContent = `❌ لم تتم الإجابة عن ${missing.length} بند: ${missing.join('، ')}`;
+                document.querySelector(`[data-qid="${missing[0]}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
 
             // إنشاء بيانات ملف Excel
             const wsData = [];
@@ -478,6 +480,7 @@
             // معلومات الطفل
             wsData.push(['بيانات الطفل']);
             wsData.push(['الاسم', childName]);
+            wsData.push(['النوع', childGender]);
             wsData.push(['تاريخ الميلاد', childDob]);
             wsData.push(['السنة الدراسية', childGrade]);
             wsData.push(['المدرسة', childSchool]);
